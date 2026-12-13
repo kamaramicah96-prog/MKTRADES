@@ -1,0 +1,2199 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MKTRADES — Deriv Synthetic Indices Operator Desk & Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            ink: '#090A0D',
+            surface: '#101217',
+            surfaceElev: '#151821',
+            hairline: '#1E222B',
+            hairlineSoft: '#272C38',
+            bone: '#EAE6DF',
+            muted: '#8E95A5',
+            up: '#16A34A',
+            down: '#DC2626'
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background-color: #090A0D;
+      color: #EAE6DF;
+    }
+    body {
+      margin: 0;
+      background-color: #090A0D;
+      color: #EAE6DF;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090A0D; }
+    ::-webkit-scrollbar-thumb { background: #1E222B; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #2E3544; }
+
+    @keyframes mktradesTickerScroll {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
+    }
+    .mktrades-ticker-track {
+      display: flex;
+      width: max-content;
+      animation: mktradesTickerScroll 54s linear infinite;
+      will-change: transform;
+    }
+    .mktrades-ticker-wrap:hover .mktrades-ticker-track {
+      animation-play-state: paused;
+    }
+    @keyframes signalPulse {
+      0%, 100% {
+        border-color: rgba(22, 163, 74, 0.65);
+        box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.14);
+      }
+      50% {
+        border-color: rgba(22, 163, 74, 0.25);
+        box-shadow: 0 0 0 4px rgba(22, 163, 74, 0);
+      }
+    }
+    .signal-lock-pulse {
+      animation: signalPulse 2.2s ease-in-out infinite;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-ink text-bone selection:bg-bone selection:text-ink">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-40 bg-ink/90 backdrop-blur-md border-b border-hairline">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 sm:gap-5 min-w-0">
+        <button type="button" onclick="switchView('overview')"
+          class="font-mono text-sm tracking-[0.22em] font-semibold text-bone uppercase flex items-center gap-2 shrink-0">
+          <span>MKTRADES</span>
+          <span class="hidden sm:inline-block text-[10px] tracking-[0.18em] text-muted font-normal">// DERIV</span>
+        </button>
+
+        <nav aria-label="Primary Views" class="flex items-center rounded-md border border-hairline bg-surface p-0.5 font-mono text-xs">
+          <button id="navOverviewBtn" type="button" onclick="switchView('overview')"
+            class="px-2.5 sm:px-3 py-1 rounded bg-bone text-ink font-medium transition">
+            Overview
+          </button>
+          <button id="navWorkspaceBtn" type="button" onclick="switchView('workspace')"
+            class="px-2.5 sm:px-3 py-1 rounded text-muted hover:text-bone transition">
+            Workspace
+          </button>
+        </nav>
+
+        <div class="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded border border-hairline bg-surface font-mono text-[11px] text-muted">
+          <span id="engineStatusDot" class="w-1.5 h-1.5 rounded-full bg-muted"></span>
+          <span id="engineStatusText">INITIALIZING</span>
+          <span id="engineLatencyText" class="text-bone/70">--ms</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div id="headerAccountBox" class="hidden md:flex items-center gap-2 px-2.5 py-1 rounded border border-hairline bg-surface font-mono text-xs">
+          <button id="demoRealToggleBtn" type="button" onclick="toggleDemoRealMode()"
+            class="px-1.5 py-0.5 rounded bg-surfaceElev border border-hairline text-[10px] uppercase tracking-wider text-bone hover:border-bone/50 transition"
+            title="Switch between Demo / Simulated and Real account mode">
+            DEMO
+          </button>
+          <span id="headerLoginId" class="text-muted">VRTC-SIM</span>
+          <span class="text-hairlineSoft">|</span>
+          <span id="headerBalance" class="text-bone font-medium">10,000.00 USD</span>
+        </div>
+
+        <button id="soundToggleBtn" type="button" onclick="toggleSound()"
+          class="px-2.5 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev font-mono text-xs text-muted hover:text-bone transition flex items-center gap-1.5"
+          title="Toggle Web Audio cues">
+          <span id="soundDot" class="text-[10px]">○</span>
+          <span id="soundText" class="hidden sm:inline">Sound</span>
+        </button>
+
+        <button id="loginDerivBtn" type="button" onclick="openAuthModal()"
+          class="px-2.5 sm:px-3 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev font-mono text-xs text-bone transition">
+          Log in with Deriv
+        </button>
+
+        <button id="enterPlatformBtn" type="button" onclick="switchView('workspace')"
+          class="px-3 sm:px-3.5 py-1.5 rounded bg-bone text-ink hover:bg-bone/90 font-mono text-xs font-medium transition">
+          Enter platform
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LIVE TICKER TAPE -->
+  <section aria-label="Live Synthetic Markets Ticker Tape"
+    class="border-b border-hairline bg-surface/75 overflow-hidden mktrades-ticker-wrap">
+    <div id="tickerTrack" class="mktrades-ticker-track py-2 px-2 gap-2.5"></div>
+  </section>
+
+  <!-- TOAST BANNER -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm rounded-md border border-hairlineSoft bg-surfaceElev px-4 py-3 font-mono text-xs text-bone shadow-2xl">
+    <div class="flex items-start justify-between gap-3">
+      <span id="toastMessage" class="leading-relaxed"></span>
+      <button type="button" onclick="hideToast()" class="text-muted hover:text-bone">✕</button>
+    </div>
+  </div>
+
+  <!-- VIEW 1: OVERVIEW -->
+  <div id="overviewView" class="flex-1">
+    <main class="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12 sm:space-y-16">
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div class="lg:col-span-7 rounded-lg border border-hairline bg-surface p-6 sm:p-9 flex flex-col justify-between space-y-8">
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center gap-2 font-mono text-[11px] tracking-[0.22em] uppercase text-muted">
+              <span class="text-bone">SENSE</span><span>·</span><span>SCAN</span><span>·</span><span>DECIDE</span><span>·</span><span>EXECUTE</span>
+            </div>
+            <h1 class="text-3xl sm:text-5xl lg:text-[54px] font-light tracking-tight text-bone leading-[1.08]">
+              AI that trades.<br />
+              <span class="text-muted">You command.</span>
+            </h1>
+            <p class="text-sm sm:text-base text-muted max-w-2xl leading-relaxed">
+              MKTRADES is an operator-first Deriv synthetic indices desk and quantitative digit analysis suite.
+              Monitor tick entropy, parity streaks, and path autocorrelation, authorize or rewrite trade candidates, and run strategy bots, bulk bursts, or copy rules with guardrails.
+            </p>
+          </div>
+          <div class="pt-6 border-t border-hairline flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" onclick="switchView('workspace')"
+                class="px-5 py-2.5 rounded bg-bone text-ink hover:bg-bone/90 font-mono text-xs font-medium tracking-wide transition">
+                Enter platform →
+              </button>
+              <button type="button" onclick="openAuthModal()"
+                class="px-5 py-2.5 rounded border border-hairline bg-ink hover:bg-surfaceElev font-mono text-xs text-bone transition">
+                Log in with Deriv
+              </button>
+              <a href="#analysisPreview"
+                class="px-4 py-2.5 rounded border border-hairline bg-surfaceElev/60 hover:bg-surfaceElev font-mono text-xs text-muted hover:text-bone transition">
+                Market analysis
+              </a>
+            </div>
+            <div class="font-mono text-[11px] text-muted">
+              ENDPOINT: <span class="text-bone">wss://ws.derivws.com/websockets/v3</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex flex-col gap-6">
+          <div class="rounded-lg border border-hairline bg-surface p-6 space-y-2.5">
+            <div class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">
+              MANIFESTO // QUIET OPERATOR DISCIPLINE
+            </div>
+            <h2 class="text-lg font-medium text-bone tracking-tight">
+              Clarity over noise. Keys in operator hands.
+            </h2>
+            <p class="text-xs sm:text-sm text-muted leading-relaxed">
+              MKTRADES keeps the floor focused on digit distributions, parity runs, and entropy shifts—letting you authorize single fills, rewrite candidates, or run bounded automation safely.
+            </p>
+          </div>
+
+          <div class="rounded-lg border border-hairline bg-surface p-5 flex-1 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between border-b border-hairline pb-2.5">
+              <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">
+                DESK PNL BOARD (24H NET)
+              </span>
+              <span class="font-mono text-[10px] text-muted">MASKED HANDLES · REAL / DEMO</span>
+            </div>
+            <div id="overviewPnlBoard" class="space-y-2 font-mono text-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="rounded-lg border border-hairline bg-surface p-6 space-y-3">
+          <div class="flex items-center justify-between font-mono text-[11px] text-muted">
+            <span>01 // SENSE</span><span>DIGIT & ENTROPY</span>
+          </div>
+          <h3 class="text-lg font-medium text-bone">Perceive tick structure</h3>
+          <p class="text-xs sm:text-sm text-muted leading-relaxed">
+            Tracks 0–9 last-digit frequencies, even/odd parity streaks, Shannon entropy, and lag-1 return autocorrelation across 50 to 500-tick windows.
+          </p>
+        </div>
+        <div class="rounded-lg border border-hairline bg-surface p-6 space-y-3">
+          <div class="flex items-center justify-between font-mono text-[11px] text-muted">
+            <span>02 // DECIDE</span><span>PROPOSE & REWRITE</span>
+          </div>
+          <h3 class="text-lg font-medium text-bone">Authorize or reshape signals</h3>
+          <p class="text-xs sm:text-sm text-muted leading-relaxed">
+            Surfaces contract proposals from statistical skew and streak exhaustion. Authorize directly, skip, or rewrite contract type, barrier, stake, and ticks.
+          </p>
+        </div>
+        <div class="rounded-lg border border-hairline bg-surface p-6 space-y-3">
+          <div class="flex items-center justify-between font-mono text-[11px] text-muted">
+            <span>03 // EXECUTE</span><span>BOTS · BULK · COPY</span>
+          </div>
+          <h3 class="text-lg font-medium text-bone">Route with hard guardrails</h3>
+          <p class="text-xs sm:text-sm text-muted leading-relaxed">
+            Run strategy bots, custom rule scripts, 1x–10x bulk bursts, and mirror copy rules governed by stop-loss, take-profit, and max-step limits.
+          </p>
+        </div>
+      </section>
+
+      <section id="analysisPreview" class="rounded-lg border border-hairline bg-surface p-6 sm:p-8 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4">
+          <div>
+            <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">LIVE MARKET ANALYSIS PREVIEW</span>
+            <h2 class="text-xl sm:text-2xl font-light text-bone mt-1">Real-Time Digit & Telemetry Snapshot</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <div id="previewSignalBadge" class="px-3 py-1.5 rounded border border-hairline bg-ink font-mono text-xs text-muted">
+              scan://observing
+            </div>
+            <button type="button" onclick="switchView('workspace')"
+              class="px-4 py-2 rounded bg-bone text-ink hover:bg-bone/90 font-mono text-xs font-medium transition">
+              Open Full Workspace →
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 space-y-3">
+            <div class="flex items-center justify-between font-mono text-xs text-muted">
+              <span>INSTRUMENT: <strong id="previewSymbolLabel" class="text-bone">R_100</strong></span>
+              <span>SPOT: <strong id="previewSpotLabel" class="text-bone">----.--</strong></span>
+              <span>LAST DIGIT: <strong id="previewLastDigit" class="text-bone">-</strong></span>
+            </div>
+            <div id="previewDigitBars" class="grid grid-cols-10 gap-1.5 sm:gap-2 pt-1"></div>
+          </div>
+
+          <div class="lg:col-span-5 grid grid-cols-2 gap-3 font-mono">
+            <div class="rounded border border-hairline bg-ink p-4">
+              <div class="text-[10px] uppercase tracking-wider text-muted">SHANNON ENTROPY</div>
+              <div id="previewEntropyVal" class="text-lg font-medium text-bone mt-1">3.32 b</div>
+              <div id="previewNormEntropy" class="text-[11px] text-muted mt-0.5">norm: 1.00</div>
+            </div>
+            <div class="rounded border border-hairline bg-ink p-4">
+              <div class="text-[10px] uppercase tracking-wider text-muted">EVEN / ODD SPLIT</div>
+              <div id="previewParitySplit" class="text-lg font-medium text-bone mt-1">50% / 50%</div>
+              <div id="previewStreakText" class="text-[11px] text-muted mt-0.5">streak: 0</div>
+            </div>
+            <div class="rounded border border-hairline bg-ink p-4">
+              <div class="text-[10px] uppercase tracking-wider text-muted">PATH AUTOCORR</div>
+              <div id="previewAutocorr" class="text-lg font-medium text-bone mt-1">0.00</div>
+              <div class="text-[11px] text-muted mt-0.5">lag-1 return corr</div>
+            </div>
+            <div class="rounded border border-hairline bg-ink p-4">
+              <div class="text-[10px] uppercase tracking-wider text-muted">HOT / COLD DIGIT</div>
+              <div id="previewHotCold" class="text-lg font-medium text-bone mt-1">- / -</div>
+              <div class="text-[11px] text-muted mt-0.5">frequency extremes</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="rounded-lg border border-hairline bg-surface/60 p-5 sm:p-6 font-mono text-xs text-muted leading-relaxed space-y-1.5">
+        <div class="text-[10px] tracking-[0.22em] uppercase text-bone">RISK & SIMULATION NOTICE</div>
+        <p>
+          Trading synthetic indices and contracts on Deriv involves substantial risk. Historical digit frequencies, entropy, streaks, and autocorrelation do not guarantee future results. Always validate bots, multipliers, bulk orders, and copy rules in Demo mode first.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <!-- VIEW 2: WORKSPACE -->
+  <div id="workspaceView" class="hidden flex-1">
+    <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <section class="rounded-lg border border-hairline bg-surface p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label for="wsSymbolSelect" class="block font-mono text-[10px] uppercase tracking-widest text-muted mb-1">SYNTHETIC MARKET</label>
+            <select id="wsSymbolSelect" onchange="selectMarketSymbol(this.value)"
+              class="rounded border border-hairline bg-ink px-3 py-2 font-mono text-xs text-bone focus:outline-none focus:border-bone">
+              <option value="R_100">R_100 · Volatility 100 Index</option>
+              <option value="R_75">R_75 · Volatility 75 Index</option>
+              <option value="1HZ10V">1HZ10V · Volatility 10 (1s) Index</option>
+              <option value="R_50">R_50 · Volatility 50 Index</option>
+              <option value="1HZ25V">1HZ25V · Volatility 25 (1s) Index</option>
+              <option value="R_25">R_25 · Volatility 25 Index</option>
+              <option value="R_10">R_10 · Volatility 10 Index</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="wsWindowSelect" class="block font-mono text-[10px] uppercase tracking-widest text-muted mb-1">ROLLING WINDOW</label>
+            <select id="wsWindowSelect" onchange="changeRollingWindow(Number(this.value))"
+              class="rounded border border-hairline bg-ink px-3 py-2 font-mono text-xs text-bone focus:outline-none focus:border-bone">
+              <option value="50" selected>Last 50 ticks</option>
+              <option value="100">Last 100 ticks</option>
+              <option value="250">Last 250 ticks</option>
+              <option value="500">Last 500 ticks</option>
+            </select>
+          </div>
+
+          <div class="hidden sm:flex flex-col">
+            <span class="font-mono text-[10px] uppercase tracking-widest text-muted mb-1">QUICK SWITCH</span>
+            <div id="quickSymbolPills" class="flex items-center gap-1 font-mono text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div>
+            <div class="font-mono text-[10px] uppercase tracking-widest text-muted">SPOT QUOTE</div>
+            <div class="flex items-baseline gap-2 font-mono">
+              <span id="wsSpotPrice" class="text-xl sm:text-2xl font-medium text-bone">----.--</span>
+              <span id="wsSpotDelta" class="text-xs text-muted">0.00</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs">
+            <div class="text-[10px] uppercase tracking-widest text-muted">SESSION H / L</div>
+            <div id="wsHighLow" class="text-bone mt-1">-- / --</div>
+          </div>
+
+          <div id="wsSignalLockBadge" class="px-3.5 py-2 rounded border border-hairline bg-ink font-mono text-xs">
+            <div class="text-[10px] uppercase tracking-wider text-muted">SIGNAL BUS</div>
+            <div id="wsSignalLockText" class="text-bone mt-0.5">scan://marketsignal_lock</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7 space-y-6">
+          <!-- 0-9 Digit Theater -->
+          <section class="rounded-lg border border-hairline bg-surface p-5 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+              <div>
+                <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">SENSE // DIGIT THEATER</span>
+                <h2 class="text-base sm:text-lg font-medium text-bone mt-0.5">0–9 Last-Digit Distribution & Target Selector</h2>
+              </div>
+              <div class="font-mono text-xs text-muted">
+                SAMPLE: <strong id="wsSampleCount" class="text-bone">0</strong> ticks · TARGET: <strong id="wsSelectedDigitLabel" class="text-bone">0</strong>
+              </div>
+            </div>
+
+            <div id="digitTheaterGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div class="rounded border border-hairline bg-ink p-4 space-y-2.5 font-mono text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">EVEN: <strong id="wsEvenPct" class="text-bone">50.0%</strong> (<span id="wsEvenCount">0</span>)</span>
+                  <span class="text-muted">ODD: <strong id="wsOddPct" class="text-bone">50.0%</strong> (<span id="wsOddCount">0</span>)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface overflow-hidden flex">
+                  <div id="wsEvenBar" class="h-full bg-bone transition-all duration-200" style="width: 50%"></div>
+                  <div id="wsOddBar" class="h-full bg-muted/40 transition-all duration-200" style="width: 50%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-muted pt-0.5">
+                  <span id="wsStreakReadout">STREAK: 0 (NONE)</span>
+                  <span id="wsReversionBias">REVERSION: NEUTRAL</span>
+                </div>
+              </div>
+
+              <div class="rounded border border-hairline bg-ink p-4 space-y-1.5 font-mono text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">SHANNON ENTROPY</span>
+                  <span id="wsEntropyReadout" class="text-bone">3.322 b (1.00)</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">PATH MEMORY (LAG-1)</span>
+                  <span id="wsAutocorrReadout" class="text-bone">0.000</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">HOT / COLD EXTREMES</span>
+                  <span id="wsHotColdReadout" class="text-bone">HOT - · COLD -</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Canvas Chart -->
+          <section class="rounded-lg border border-hairline bg-surface p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
+              <div>
+                <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">SENSE // MICRO-PRICE STREAM</span>
+                <h2 class="text-base sm:text-lg font-medium text-bone mt-0.5">Tick Series, SMA(10) & Last-Digit Markers</h2>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                <label class="flex items-center gap-1.5 px-2.5 py-1 rounded border border-hairline bg-ink text-muted">
+                  <input id="showSmaToggle" type="checkbox" checked onchange="renderTickChart()" class="accent-bone" />
+                  <span>SMA(10)</span>
+                </label>
+                <label class="flex items-center gap-1.5 px-2.5 py-1 rounded border border-hairline bg-ink text-muted">
+                  <input id="showDigitDotsToggle" type="checkbox" checked onchange="renderTickChart()" class="accent-bone" />
+                  <span>Digits</span>
+                </label>
+                <button type="button" onclick="adjustChartZoom(-15)"
+                  class="px-2.5 py-1 rounded border border-hairline bg-ink hover:bg-surfaceElev text-bone">+</button>
+                <button type="button" onclick="adjustChartZoom(15)"
+                  class="px-2.5 py-1 rounded border border-hairline bg-ink hover:bg-surfaceElev text-bone">−</button>
+                <span id="chartZoomLabel" class="text-[11px] text-muted px-1">60t</span>
+              </div>
+            </div>
+
+            <div class="w-full h-64 sm:h-72 rounded border border-hairline bg-ink relative overflow-hidden">
+              <canvas id="mainTickCanvas" class="w-full h-full block"></canvas>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted">
+              <div class="flex items-center gap-4">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-bone inline-block"></span> Spot</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-muted inline-block"></span> SMA(10)</span>
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-up inline-block"></span> Up</span>
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-down inline-block"></span> Down</span>
+              </div>
+              <div id="recentDigitsStrip" class="flex items-center gap-1"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="lg:col-span-5 space-y-6">
+          <!-- Decide Proposal Card -->
+          <section class="rounded-lg border border-hairline bg-surface p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-hairline pb-3">
+              <div>
+                <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">DECIDE // SIGNAL CANDIDATE</span>
+                <h2 class="text-base sm:text-lg font-medium text-bone mt-0.5">Quantitative Proposal</h2>
+              </div>
+              <span id="proposalConfBadge" class="px-2.5 py-1 rounded border border-hairline bg-ink font-mono text-xs text-muted">
+                CONF --%
+              </span>
+            </div>
+
+            <div class="rounded border border-hairline bg-ink p-4 space-y-3 font-mono">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span id="propContractType" class="px-2.5 py-1 rounded bg-surface border border-hairline text-xs font-semibold text-bone">
+                    DIGITDIFF
+                  </span>
+                  <span id="propMarketCode" class="text-xs text-muted">R_100</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[10px] text-muted block">BARRIER / DIGIT</span>
+                  <strong id="propBarrier" class="text-sm text-bone">0</strong>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-2 border-t border-hairline text-xs">
+                <div>
+                  <span class="text-[10px] text-muted block">STAKE</span>
+                  <strong id="propStake" class="text-bone">10.00 USD</strong>
+                </div>
+                <div>
+                  <span class="text-[10px] text-muted block">DURATION</span>
+                  <strong id="propDuration" class="text-bone">1 tick</strong>
+                </div>
+                <div>
+                  <span class="text-[10px] text-muted block">EST. PAYOUT</span>
+                  <strong id="propPayout" class="text-bone">~19.00 USD</strong>
+                </div>
+              </div>
+
+              <p id="propRationale" class="text-xs text-muted leading-relaxed pt-1">
+                Scanning live tick stream...
+              </p>
+            </div>
+
+            <div id="proposalRewritePanel" class="hidden rounded border border-hairlineSoft bg-ink/90 p-3.5 space-y-3 font-mono text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] uppercase tracking-wider text-bone">REWRITE CANDIDATE PARAMETERS</span>
+                <button type="button" onclick="resetProposalOverride()" class="text-[11px] text-muted hover:text-bone">Auto-Signal</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label class="block text-[10px] text-muted mb-1">CONTRACT</label>
+                  <select id="rewriteContractSelect" onchange="applyProposalRewrite()"
+                    class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone">
+                    <option value="DIGITDIFF">DIGITDIFF</option>
+                    <option value="DIGITMATCH">DIGITMATCH</option>
+                    <option value="DIGITOVER">DIGITOVER</option>
+                    <option value="DIGITUNDER">DIGITUNDER</option>
+                    <option value="DIGITEVEN">DIGITEVEN</option>
+                    <option value="DIGITODD">DIGITODD</option>
+                    <option value="CALL">CALL</option>
+                    <option value="PUT">PUT</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-muted mb-1">DIGIT/BARRIER</label>
+                  <input id="rewriteBarrierInput" type="text" value="0" onchange="applyProposalRewrite()"
+                    class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-muted mb-1">STAKE ($)</label>
+                  <input id="rewriteStakeInput" type="number" min="0.35" step="0.5" value="10" onchange="applyProposalRewrite()"
+                    class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-muted mb-1">TICKS</label>
+                  <input id="rewriteDurationInput" type="number" min="1" max="10" value="1" onchange="applyProposalRewrite()"
+                    class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+              <button type="button" onclick="authorizeCurrentProposal()"
+                class="flex-1 min-w-[140px] px-4 py-2.5 rounded bg-bone text-ink hover:bg-bone/90 font-semibold tracking-wide transition">
+                Authorize Fill
+              </button>
+              <button type="button" onclick="skipCurrentProposal()"
+                class="px-4 py-2.5 rounded border border-hairline bg-ink hover:bg-surfaceElev text-muted hover:text-bone transition">
+                Skip
+              </button>
+              <button type="button" onclick="toggleProposalRewritePanel()"
+                class="px-4 py-2.5 rounded border border-hairline bg-ink hover:bg-surfaceElev text-muted hover:text-bone transition">
+                Rewrite
+              </button>
+            </div>
+          </section>
+
+          <!-- Execute Bots, Custom Builder, Bulk & Copy -->
+          <section class="rounded-lg border border-hairline bg-surface p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+              <div>
+                <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-muted">EXECUTE // AUTOMATION & ROUTING</span>
+                <h2 class="text-base sm:text-lg font-medium text-bone mt-0.5">Bots, Bulk Bursts & Mirror Copy</h2>
+              </div>
+              <div class="font-mono text-xs">
+                NET: <strong id="wsSessionPnl" class="text-bone">0.00 USD</strong>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1 rounded border border-hairline bg-ink p-1 font-mono text-[11px]">
+              <button id="execTabBots" type="button" onclick="switchExecTab('bots')"
+                class="py-1.5 rounded bg-surfaceElev text-bone font-medium transition">Bots</button>
+              <button id="execTabCustom" type="button" onclick="switchExecTab('custom')"
+                class="py-1.5 rounded text-muted hover:text-bone transition">Builder</button>
+              <button id="execTabBulk" type="button" onclick="switchExecTab('bulk')"
+                class="py-1.5 rounded text-muted hover:text-bone transition">Bulk</button>
+              <button id="execTabCopy" type="button" onclick="switchExecTab('copy')"
+                class="py-1.5 rounded text-muted hover:text-bone transition">Copy</button>
+            </div>
+
+            <div id="execPanelBots" class="space-y-3 font-mono text-xs">
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-bone font-medium flex items-center gap-2">
+                      <span>Digit Skew & Streak Bot</span>
+                      <span id="badgeBotSkew" class="text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted">STOPPED</span>
+                    </div>
+                    <div class="text-[11px] text-muted">Reverts parity streaks ≥ N</div>
+                  </div>
+                  <button id="btnBotSkew" type="button" onclick="toggleStrategyBot('skew')"
+                    class="px-3 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone transition">Start</button>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">STREAK N</label>
+                    <input id="skewStreakN" type="number" min="2" max="10" value="4"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">STAKE ($)</label>
+                    <input id="skewStake" type="number" min="0.35" step="0.5" value="2"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">STOP LOSS ($)</label>
+                    <input id="skewStopLoss" type="number" min="1" value="25"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-bone font-medium flex items-center gap-2">
+                      <span>Martingale / Recovery Guard Bot</span>
+                      <span id="badgeBotMartingale" class="text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted">STOPPED</span>
+                    </div>
+                    <div class="text-[11px] text-muted">
+                      Step <span id="martingaleStepDisplay" class="text-bone">0</span>/<span id="martingaleMaxStepDisplay">4</span> · Next: <span id="martingaleNextStakeDisplay" class="text-bone">1.00</span>
+                    </div>
+                  </div>
+                  <button id="btnBotMartingale" type="button" onclick="toggleStrategyBot('martingale')"
+                    class="px-3 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone transition">Start</button>
+                </div>
+                <div class="grid grid-cols-4 gap-2 pt-1">
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">BASE ($)</label>
+                    <input id="martBaseStake" type="number" min="0.35" step="0.5" value="1"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">MULT (×)</label>
+                    <input id="martMultiplier" type="number" min="1" max="4" step="0.1" value="2.1"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">MAX STEPS</label>
+                    <input id="martMaxSteps" type="number" min="1" max="8" value="4"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">TP / SL ($)</label>
+                    <input id="martGuardCap" type="number" min="2" value="20"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-bone font-medium flex items-center gap-2">
+                      <span>Path Momentum Scalper</span>
+                      <span id="badgeBotMomentum" class="text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted">STOPPED</span>
+                    </div>
+                    <div class="text-[11px] text-muted">Trades CALL/PUT on drift & entropy</div>
+                  </div>
+                  <button id="btnBotMomentum" type="button" onclick="toggleStrategyBot('momentum')"
+                    class="px-3 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone transition">Start</button>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">STAKE ($)</label>
+                    <input id="momStake" type="number" min="0.35" step="0.5" value="2"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">MAX ENTROPY</label>
+                    <input id="momMaxEntropy" type="number" min="2.0" max="3.32" step="0.05" value="3.25"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">TAKE PROFIT ($)</label>
+                    <input id="momTakeProfit" type="number" min="1" value="20"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1 text-bone" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded border border-hairline bg-ink p-3">
+                <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-muted mb-1.5">
+                  <span>BOT EXECUTION LOG</span>
+                  <button type="button" onclick="clearBotLogs()" class="hover:text-bone">Clear</button>
+                </div>
+                <div id="botRunLog" class="h-24 overflow-y-auto space-y-1 text-[11px] text-muted">
+                  <div>[READY] MKTRADES strategy bots standing by.</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="execPanelCustom" class="hidden space-y-3 font-mono text-xs">
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-bone font-medium">Custom Rule Script</span>
+                  <span id="badgeBotCustom" class="text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted">STOPPED</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">TRIGGER CONDITION</label>
+                    <select id="customRuleTrigger" class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone">
+                      <option value="EVEN_STREAK_3">Even streak ≥ 3 → DIGITODD</option>
+                      <option value="ODD_STREAK_3">Odd streak ≥ 3 → DIGITEVEN</option>
+                      <option value="COLD_DIGIT_DIFF">Coldest digit → DIGITDIFF</option>
+                      <option value="LOW_ENTROPY_CALL">Entropy &lt; 3.12 → CALL</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">BASE STAKE ($)</label>
+                    <input id="customRuleStake" type="number" min="0.35" step="0.5" value="2"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">MARTINGALE FACTOR</label>
+                    <input id="customRuleMartingale" type="number" min="1" max="3" step="0.1" value="1.5"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-muted mb-1">TP / SL CAP ($)</label>
+                    <input id="customRuleCap" type="number" min="2" value="25"
+                      class="w-full rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                  </div>
+                </div>
+                <button id="btnBotCustom" type="button" onclick="toggleStrategyBot('custom')"
+                  class="w-full py-2 rounded bg-bone text-ink hover:bg-bone/90 font-semibold transition">
+                  Run Custom Rule Bot
+                </button>
+              </div>
+            </div>
+
+            <div id="execPanelBulk" class="hidden space-y-3 font-mono text-xs">
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-bone font-medium">Multi-Contract Bulk Burst</div>
+                    <div class="text-[11px] text-muted">Uses active Decide contract & stake</div>
+                  </div>
+                  <span id="bulkProgressLabel" class="text-[11px] text-bone">0 / 0</span>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                  <button type="button" onclick="runBulkBurst(1)" class="py-2 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone font-medium">1x</button>
+                  <button type="button" onclick="runBulkBurst(3)" class="py-2 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone font-medium">3x</button>
+                  <button type="button" onclick="runBulkBurst(5)" class="py-2 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone font-medium">5x</button>
+                  <button type="button" onclick="runBulkBurst(10)" class="py-2 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone font-medium">10x</button>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-surface overflow-hidden">
+                  <div id="bulkProgressBar" class="h-full bg-bone transition-all duration-200" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="execPanelCopy" class="hidden space-y-3 font-mono text-xs">
+              <div class="rounded border border-hairline bg-ink p-3.5 space-y-3">
+                <div class="text-bone font-medium">Copy / Mirror Routing Rules</div>
+                <div class="flex gap-2">
+                  <input id="copyTargetInput" type="text" placeholder="Mirror rule label (e.g. MIRROR-02)"
+                    class="flex-1 rounded border border-hairline bg-surface px-2.5 py-1.5 text-bone" />
+                  <input id="copyScaleInput" type="number" min="0.1" max="5" step="0.1" value="0.5"
+                    class="w-20 rounded border border-hairline bg-surface px-2 py-1.5 text-bone" />
+                  <button type="button" onclick="addMirrorRule()"
+                    class="px-3 py-1.5 rounded bg-bone text-ink hover:bg-bone/90 font-medium">Add</button>
+                </div>
+                <div id="mirrorRulesList" class="space-y-2"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- EXECUTION LEDGER -->
+      <section class="rounded-lg border border-hairline bg-surface overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 font-mono">
+            <span class="text-[10px] tracking-[0.22em] uppercase text-muted">EXECUTION LEDGER</span>
+            <span class="text-hairlineSoft">/</span>
+            <span class="text-xs text-bone">Contract & Bot Audit Log (<span id="ledgerCountBadge">0</span>)</span>
+          </div>
+          <div class="flex items-center gap-2 font-mono text-xs">
+            <button type="button" onclick="exportLedgerCsv()"
+              class="px-3 py-1.5 rounded border border-hairline bg-ink hover:bg-surfaceElev text-bone transition">Export CSV</button>
+            <button type="button" onclick="clearExecutionLedger()"
+              class="px-3 py-1.5 rounded border border-hairline bg-ink hover:bg-surfaceElev text-muted hover:text-bone transition">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead>
+              <tr class="border-b border-hairline bg-ink/70 text-[10px] uppercase tracking-wider text-muted">
+                <th class="py-2.5 px-4">TIMESTAMP</th>
+                <th class="py-2.5 px-4">MARKET</th>
+                <th class="py-2.5 px-4">CONTRACT</th>
+                <th class="py-2.5 px-4">STAKE</th>
+                <th class="py-2.5 px-4">ENTRY / EXIT</th>
+                <th class="py-2.5 px-4">STATUS</th>
+                <th class="py-2.5 px-4 text-right">NET PNL</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody" class="divide-y divide-hairline">
+              <tr id="ledgerEmptyRow">
+                <td colspan="7" class="py-8 px-4 text-center text-muted">
+                  No trades logged yet. Authorize a signal candidate, trigger a bulk burst, or start a bot.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- DERIV AUTH MODAL -->
+  <div id="derivAuthModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/85 backdrop-blur-sm p-4">
+    <div class="w-full max-w-lg rounded-lg border border-hairlineSoft bg-surface p-6 space-y-5 shadow-2xl font-mono text-xs">
+      <div class="flex items-center justify-between border-b border-hairline pb-3">
+        <div>
+          <span class="text-[10px] tracking-[0.22em] uppercase text-muted">DERIV GATEWAY</span>
+          <h3 class="text-base font-medium text-bone mt-0.5">Connect Deriv Account & App ID</h3>
+        </div>
+        <button type="button" onclick="closeAuthModal()" class="text-muted hover:text-bone text-sm px-2 py-1">✕</button>
+      </div>
+
+      <div>
+        <label for="modalAppIdInput" class="block text-[10px] uppercase tracking-wider text-muted mb-1.5">
+          DERIV APP ID (PUBLIC DEFAULT: 1089)
+        </label>
+        <input id="modalAppIdInput" type="text" value="1089"
+          class="w-full rounded border border-hairline bg-ink px-3 py-2 text-bone focus:outline-none focus:border-bone" />
+      </div>
+
+      <div class="rounded border border-hairline bg-ink p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-bone font-medium">Option A: Deriv OAuth Redirect</span>
+          <span class="text-[10px] text-muted">oauth.deriv.com</span>
+        </div>
+        <p class="text-[11px] text-muted leading-relaxed">
+          Redirects to Deriv’s authorization page for your App ID and parses token(s) returned in the URL hash.
+        </p>
+        <button type="button" onclick="startDerivOAuthFlow()"
+          class="w-full py-2 rounded border border-hairline bg-surface hover:bg-surfaceElev text-bone transition">
+          Log in with Deriv OAuth →
+        </button>
+      </div>
+
+      <div class="rounded border border-hairline bg-ink p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-bone font-medium">Option B: API Token Authorization</span>
+          <span class="text-[10px] text-muted">Read + Trade</span>
+        </div>
+        <input id="modalApiTokenInput" type="password" placeholder="Enter Deriv API token (or leave blank for Demo Sim)"
+          class="w-full rounded border border-hairline bg-surface px-3 py-2 text-bone focus:outline-none focus:border-bone" />
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onclick="clearDerivSession()"
+            class="px-3 py-1.5 rounded border border-hairline bg-surface hover:bg-surfaceElev text-muted hover:text-bone transition">
+            Use Demo Sim
+          </button>
+          <button type="button" onclick="submitDerivConnection()"
+            class="px-4 py-1.5 rounded bg-bone text-ink hover:bg-bone/90 font-semibold transition">
+            Connect & Authorize
+          </button>
+        </div>
+      </div>
+
+      <div id="modalStatusLine" class="hidden rounded border border-hairline bg-ink p-2.5 text-[11px] text-bone"></div>
+    </div>
+  </div>
+
+  <script>
+    const MARKETS = [
+      { code: 'R_100', name: 'Volatility 100', tag: 'VOL 100', decimals: 2 },
+      { code: 'R_75', name: 'Volatility 75', tag: 'VOL 75', decimals: 4 },
+      { code: '1HZ10V', name: 'Volatility 10 (1s)', tag: '1HZ 10V', decimals: 2 },
+      { code: 'R_50', name: 'Volatility 50', tag: 'VOL 50', decimals: 4 },
+      { code: '1HZ25V', name: 'Volatility 25 (1s)', tag: '1HZ 25V', decimals: 2 },
+      { code: 'R_25', name: 'Volatility 25', tag: 'VOL 25', decimals: 3 },
+      { code: 'R_10', name: 'Volatility 10', tag: 'VOL 10', decimals: 3 }
+    ];
+
+    const SEED_PRICES = {
+      'R_100': 1428.64,
+      'R_75': 8942.1840,
+      '1HZ10V': 6124.82,
+      'R_50': 418.9210,
+      '1HZ25V': 3890.45,
+      'R_25': 5210.742,
+      'R_10': 7842.318
+    };
+
+    const appState = {
+      view: 'overview',
+      appId: localStorage.getItem('mktrades_app_id') || '1089',
+      apiToken: sessionStorage.getItem('mktrades_deriv_token') || '',
+      accountMode: 'DEMO',
+      isAuthorized: false,
+      account: { loginid: 'VRTC-SIM', currency: 'USD', balance: 10000.00 },
+      ws: null,
+      wsConnected: false,
+      simFallbackTimer: null,
+      pingTimer: null,
+      reconnectTimer: null,
+      lastPingSentAt: 0,
+      latencyMs: null,
+      activeSymbol: 'R_100',
+      selectedTargetDigit: 0,
+      rollingWindow: 50,
+      chartZoomTicks: 60,
+      ticks: {},
+      sessionBounds: {},
+      soundEnabled: false,
+      audioCtx: null,
+      proposal: {
+        contract_type: 'DIGITDIFF',
+        barrier: '0',
+        stake: 10,
+        duration: 1,
+        confidence: 65,
+        rationale: 'Warming tick buffer for statistical evaluation...',
+        overridden: false
+      },
+      bots: { skew: false, martingale: false, momentum: false, custom: false },
+      martingaleStep: 0,
+      lastBotTickEpoch: 0,
+      mirrorRules: [
+        { id: 'MR-1', label: 'MIRROR-ALPHA · Conservative Scale', scale: 0.5, active: true },
+        { id: 'MR-2', label: 'MIRROR-BETA · Equal Weight', scale: 1.0, active: false }
+      ],
+      ledger: [],
+      sessionNetPnl: 0
+    };
+
+    MARKETS.forEach(m => {
+      appState.ticks[m.code] = [];
+      appState.sessionBounds[m.code] = { high: null, low: null };
+    });
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.add('hidden'), 4000);
+    }
+    function hideToast() { document.getElementById('toastBanner').classList.add('hidden'); }
+
+    function toggleSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      const dot = document.getElementById('soundDot');
+      const txt = document.getElementById('soundText');
+      if (appState.soundEnabled) {
+        if (!appState.audioCtx) {
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtor) appState.audioCtx = new AudioCtor();
+        }
+        if (appState.audioCtx && appState.audioCtx.state === 'suspended') appState.audioCtx.resume();
+        dot.textContent = '●';
+        dot.classList.add('text-up');
+        txt.textContent = 'Sound On';
+        playCue(640, 0.035, 0.02);
+      } else {
+        dot.textContent = '○';
+        dot.classList.remove('text-up');
+        txt.textContent = 'Sound';
+      }
+    }
+
+    function playCue(freq = 540, dur = 0.025, vol = 0.012) {
+      if (!appState.soundEnabled || !appState.audioCtx) return;
+      try {
+        const osc = appState.audioCtx.createOscillator();
+        const gain = appState.audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, appState.audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, appState.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, appState.audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(appState.audioCtx.destination);
+        osc.start();
+        osc.stop(appState.audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function switchView(viewName) {
+      appState.view = viewName;
+      const overviewEl = document.getElementById('overviewView');
+      const workspaceEl = document.getElementById('workspaceView');
+      const navOvBtn = document.getElementById('navOverviewBtn');
+      const navWsBtn = document.getElementById('navWorkspaceBtn');
+      if (viewName === 'workspace') {
+        overviewEl.classList.add('hidden');
+        workspaceEl.classList.remove('hidden');
+        navWsBtn.className = 'px-2.5 sm:px-3 py-1 rounded bg-bone text-ink font-medium transition';
+        navOvBtn.className = 'px-2.5 sm:px-3 py-1 rounded text-muted hover:text-bone transition';
+        renderWorkspace();
+      } else {
+        workspaceEl.classList.add('hidden');
+        overviewEl.classList.remove('hidden');
+        navOvBtn.className = 'px-2.5 sm:px-3 py-1 rounded bg-bone text-ink font-medium transition';
+        navWsBtn.className = 'px-2.5 sm:px-3 py-1 rounded text-muted hover:text-bone transition';
+        renderOverviewAnalysisPreview();
+      }
+      playCue(600, 0.02, 0.012);
+    }
+
+    function setEngineBadge(label, dotCls, latencyStr = '') {
+      const txt = document.getElementById('engineStatusText');
+      const dot = document.getElementById('engineStatusDot');
+      const lat = document.getElementById('engineLatencyText');
+      if (txt) txt.textContent = label;
+      if (dot) dot.className = `w-1.5 h-1.5 rounded-full ${dotCls}`;
+      if (lat && latencyStr) lat.textContent = latencyStr;
+    }
+
+    function connectDerivEngine() {
+      clearInterval(appState.pingTimer);
+      clearTimeout(appState.reconnectTimer);
+      if (appState.ws) { try { appState.ws.close(); } catch (e) {} }
+
+      setEngineBadge('CONNECTING', 'bg-muted', '');
+      ensureFallbackTickStream();
+
+      let socket;
+      try {
+        socket = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent(appState.appId)}`);
+      } catch (err) {
+        setEngineBadge('SIM FALLBACK', 'bg-down', 'offline');
+        return;
+      }
+
+      appState.ws = socket;
+      socket.onopen = () => {
+        appState.wsConnected = true;
+        setEngineBadge('LIVE DERIV WS', 'bg-up', 'active');
+        if (appState.apiToken) socket.send(JSON.stringify({ authorize: appState.apiToken }));
+        MARKETS.forEach(m => socket.send(JSON.stringify({ ticks: m.code, subscribe: 1 })));
+        appState.pingTimer = setInterval(() => {
+          if (socket.readyState === WebSocket.OPEN) {
+            appState.lastPingSentAt = performance.now();
+            socket.send(JSON.stringify({ ping: 1 }));
+          }
+        }, 30000);
+      };
+
+      socket.onmessage = (evt) => {
+        try { handleDerivSocketMessage(JSON.parse(evt.data)); } catch (e) {}
+      };
+
+      socket.onerror = () => {
+        appState.wsConnected = false;
+        setEngineBadge('SIM FALLBACK', 'bg-down', 'err');
+      };
+
+      socket.onclose = () => {
+        appState.wsConnected = false;
+        clearInterval(appState.pingTimer);
+        setEngineBadge('SIM FALLBACK', 'bg-muted', 'retry');
+        appState.reconnectTimer = setTimeout(connectDerivEngine, 4000);
+      };
+    }
+
+    function handleDerivSocketMessage(msg) {
+      if (msg.msg_type === 'pong') {
+        if (appState.lastPingSentAt > 0) {
+          const rtt = Math.round(performance.now() - appState.lastPingSentAt);
+          appState.latencyMs = rtt;
+          setEngineBadge('LIVE DERIV WS', 'bg-up', `${rtt}ms`);
+        }
+        return;
+      }
+      if (msg.error) {
+        const statusEl = document.getElementById('modalStatusLine');
+        if (statusEl && !document.getElementById('derivAuthModal').classList.contains('hidden')) {
+          statusEl.textContent = `Deriv Error: ${msg.error.message}`;
+          statusEl.className = 'rounded border border-hairline bg-ink p-2.5 text-[11px] text-down';
+        }
+        return;
+      }
+      if (msg.msg_type === 'authorize' && msg.authorize) {
+        appState.isAuthorized = true;
+        appState.account = {
+          loginid: msg.authorize.loginid,
+          currency: msg.authorize.currency || 'USD',
+          balance: Number(msg.authorize.balance || 0)
+        };
+        appState.accountMode = msg.authorize.is_virtual ? 'DEMO' : 'REAL';
+        syncAccountUI();
+        appState.ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
+        showToast(`Authorized ${appState.account.loginid} (${appState.accountMode})`);
+        closeAuthModal();
+      }
+      if (msg.msg_type === 'balance' && msg.balance) {
+        appState.account.balance = Number(msg.balance.balance);
+        syncAccountUI();
+      }
+      if (msg.msg_type === 'tick' && msg.tick) {
+        ingestTick({
+          symbol: msg.tick.symbol,
+          quote: Number(msg.tick.quote),
+          epoch: Number(msg.tick.epoch || Math.floor(Date.now() / 1000)),
+          source: 'deriv'
+        });
+      }
+      if (msg.msg_type === 'buy' && msg.buy) {
+        const cid = String(msg.buy.contract_id);
+        appState.ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: msg.buy.contract_id, subscribe: 1 }));
+        addLedgerEntry({
+          id: cid,
+          time: nowTimeStr(),
+          market: msg.echo_req?.parameters?.symbol || appState.activeSymbol,
+          contract: formatContractTitle(msg.echo_req?.parameters?.contract_type || 'CONTRACT', msg.echo_req?.parameters?.barrier),
+          stake: Number(msg.buy.buy_price || 0),
+          spots: '-- → --',
+          status: 'OPEN',
+          pnl: 0
+        });
+      }
+      if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
+        const poc = msg.proposal_open_contract;
+        if (poc.is_sold) {
+          const pnl = Number(poc.profit || 0);
+          settleLedgerEntry(
+            String(poc.contract_id),
+            `${poc.entry_tick_display_value || '--'} → ${poc.exit_tick_display_value || '--'}`,
+            pnl >= 0 ? 'WON' : 'LOST',
+            pnl
+          );
+          onContractSettled(pnl);
+        }
+      }
+    }
+
+    function ensureFallbackTickStream() {
+      if (appState.simFallbackTimer) return;
+      MARKETS.forEach(m => {
+        if (appState.ticks[m.code].length === 0) {
+          let price = SEED_PRICES[m.code];
+          const baseEpoch = Math.floor(Date.now() / 1000) - 35;
+          for (let i = 0; i < 35; i++) {
+            price = Math.max(0.01, price + (Math.random() - 0.5) * (price * 0.0006));
+            ingestTick({ symbol: m.code, quote: Number(price.toFixed(m.decimals)), epoch: baseEpoch + i, source: 'sim' });
+          }
+        }
+      });
+
+      appState.simFallbackTimer = setInterval(() => {
+        if (appState.wsConnected) return;
+        const nowEpoch = Math.floor(Date.now() / 1000);
+        MARKETS.forEach(m => {
+          const arr = appState.ticks[m.code];
+          const prev = arr.length > 0 ? arr[arr.length - 1].quote : SEED_PRICES[m.code];
+          const nextQuote = Number(Math.max(0.01, prev + (Math.random() - 0.5) * (prev * 0.00055)).toFixed(m.decimals));
+          ingestTick({ symbol: m.code, quote: nextQuote, epoch: nowEpoch, source: 'sim' });
+        });
+      }, 1100);
+    }
+
+    function ingestTick({ symbol, quote, epoch, source }) {
+      const meta = MARKETS.find(m => m.code === symbol) || { decimals: 2 };
+      const quoteStr = Number(quote).toFixed(meta.decimals);
+      const quoteVal = Number(quoteStr);
+      const lastDigit = Number(quoteStr.slice(-1));
+      const arr = appState.ticks[symbol];
+      const prevVal = arr.length > 0 ? arr[arr.length - 1].quote : quoteVal;
+      const delta = Number((quoteVal - prevVal).toFixed(meta.decimals));
+
+      arr.push({ quote: quoteVal, quoteStr, digit: lastDigit, epoch, delta, source });
+      if (arr.length > 600) arr.shift();
+
+      const bounds = appState.sessionBounds[symbol];
+      if (bounds.high === null || quoteVal > bounds.high) bounds.high = quoteVal;
+      if (bounds.low === null || quoteVal < bounds.low) bounds.low = quoteVal;
+
+      updateTickerSymbol(symbol);
+
+      if (symbol === appState.activeSymbol) {
+        if (delta > 0) playCue(590, 0.018, 0.008);
+        else if (delta < 0) playCue(450, 0.018, 0.008);
+        if (appState.view === 'workspace') renderWorkspace();
+        else renderOverviewAnalysisPreview();
+        evaluateBotsOnTick(epoch);
+      }
+    }
+
+    function analyzeTickWindow(tickList) {
+      const n = tickList.length;
+      const counts = Array(10).fill(0);
+      let evenCount = 0;
+      let oddCount = 0;
+
+      for (let i = 0; i < n; i++) {
+        const d = tickList[i].digit;
+        counts[d]++;
+        if (d % 2 === 0) evenCount++;
+        else oddCount++;
+      }
+
+      const denom = n || 1;
+      const percents = counts.map(c => (c / denom) * 100);
+
+      let entropyBits = 0;
+      for (let d = 0; d < 10; d++) {
+        if (counts[d] > 0) {
+          const p = counts[d] / denom;
+          entropyBits -= p * Math.log2(p);
+        }
+      }
+      const normalizedEntropy = Number((entropyBits / Math.log2(10)).toFixed(2));
+
+      let streakLen = 0;
+      let streakParity = 'NONE';
+      if (n > 0) {
+        const isEvenLatest = tickList[n - 1].digit % 2 === 0;
+        streakParity = isEvenLatest ? 'EVEN' : 'ODD';
+        for (let i = n - 1; i >= 0; i--) {
+          if ((tickList[i].digit % 2 === 0) === isEvenLatest) streakLen++;
+          else break;
+        }
+      }
+
+      let autocorr = 0;
+      if (n >= 4) {
+        const deltas = [];
+        for (let i = 1; i < n; i++) deltas.push(tickList[i].delta);
+        const m = deltas.length;
+        const mean = deltas.reduce((a, b) => a + b, 0) / m;
+        let num = 0, den = 0;
+        for (let i = 0; i < m - 1; i++) {
+          const a = deltas[i] - mean;
+          const b = deltas[i + 1] - mean;
+          num += a * b;
+          den += a * a;
+        }
+        if (den > 1e-12) autocorr = Math.max(-1, Math.min(1, num / den));
+      }
+
+      let hotDigit = 0, coldDigit = 0;
+      for (let d = 1; d < 10; d++) {
+        if (counts[d] > counts[hotDigit]) hotDigit = d;
+        if (counts[d] < counts[coldDigit]) coldDigit = d;
+      }
+
+      return {
+        n, counts, percents, evenCount, oddCount,
+        evenPct: Number(((evenCount / denom) * 100).toFixed(1)),
+        oddPct: Number(((oddCount / denom) * 100).toFixed(1)),
+        streakLen, streakParity, entropyBits, normalizedEntropy, autocorr, hotDigit, coldDigit
+      };
+    }
+
+    function computeProposal(tickList, stats) {
+      if (appState.proposal.overridden) return appState.proposal;
+      const defaultStake = Number(document.getElementById('rewriteStakeInput')?.value || 10);
+      const defaultDur = Number(document.getElementById('rewriteDurationInput')?.value || 1);
+
+      if (stats.n < 12) {
+        return {
+          contract_type: 'DIGITDIFF', barrier: String(stats.coldDigit), stake: defaultStake,
+          duration: defaultDur, confidence: 45,
+          rationale: `Collecting rolling ticks (${stats.n}/12) before signal lock.`, overridden: false
+        };
+      }
+      if (stats.streakLen >= 4) {
+        const revType = stats.streakParity === 'EVEN' ? 'DIGITODD' : 'DIGITEVEN';
+        return {
+          contract_type: revType, barrier: '-', stake: defaultStake, duration: defaultDur,
+          confidence: Math.min(91, 66 + stats.streakLen * 4),
+          rationale: `${stats.streakLen}-tick ${stats.streakParity} run. Reversion candidate ${revType} surfaced.`,
+          overridden: false
+        };
+      }
+      if (stats.percents[stats.hotDigit] >= 15.5) {
+        return {
+          contract_type: 'DIGITDIFF', barrier: String(stats.hotDigit), stake: defaultStake, duration: defaultDur,
+          confidence: Math.min(88, Math.round(58 + stats.percents[stats.hotDigit])),
+          rationale: `Digit ${stats.hotDigit} at ${stats.percents[stats.hotDigit].toFixed(1)}%. DIGITDIFF on ${stats.hotDigit} surfaced.`,
+          overridden: false
+        };
+      }
+      return {
+        contract_type: 'DIGITDIFF', barrier: String(stats.coldDigit), stake: defaultStake, duration: defaultDur,
+        confidence: 68,
+        rationale: `Entropy ${stats.entropyBits.toFixed(2)}b. Coldest digit ${stats.coldDigit} (${stats.percents[stats.coldDigit].toFixed(1)}%) selected.`,
+        overridden: false
+      };
+    }
+
+    function toggleProposalRewritePanel() {
+      const panel = document.getElementById('proposalRewritePanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        document.getElementById('rewriteContractSelect').value = appState.proposal.contract_type;
+        document.getElementById('rewriteBarrierInput').value = appState.proposal.barrier === '-' ? String(appState.selectedTargetDigit) : appState.proposal.barrier;
+        document.getElementById('rewriteStakeInput').value = appState.proposal.stake;
+        document.getElementById('rewriteDurationInput').value = appState.proposal.duration;
+      }
+    }
+
+    function applyProposalRewrite() {
+      appState.proposal.overridden = true;
+      appState.proposal.contract_type = document.getElementById('rewriteContractSelect').value;
+      appState.proposal.barrier = document.getElementById('rewriteBarrierInput').value.trim() || '0';
+      appState.proposal.stake = Math.max(0.35, Number(document.getElementById('rewriteStakeInput').value) || 1);
+      appState.proposal.duration = Math.max(1, Math.min(10, Number(document.getElementById('rewriteDurationInput').value) || 1));
+      appState.proposal.rationale = 'Manual operator override active. Ready for Authorize Fill.';
+      renderWorkspace();
+    }
+
+    function resetProposalOverride() {
+      appState.proposal.overridden = false;
+      document.getElementById('proposalRewritePanel').classList.add('hidden');
+      renderWorkspace();
+      showToast('Returned signal candidate to quantitative engine.');
+    }
+
+    function skipCurrentProposal() {
+      appState.proposal.overridden = false;
+      const nextDig = (appState.selectedTargetDigit + 1) % 10;
+      appState.selectedTargetDigit = nextDig;
+      appState.proposal.barrier = String(nextDig);
+      appState.proposal.rationale = `Candidate skipped. Target digit rotated to ${nextDig}.`;
+      renderWorkspace();
+      playCue(420, 0.025, 0.015);
+    }
+
+    function authorizeCurrentProposal() {
+      const p = appState.proposal;
+      executeOrder({
+        symbol: appState.activeSymbol,
+        contractType: p.contract_type,
+        barrier: p.barrier,
+        stake: Number(p.stake),
+        duration: Number(p.duration),
+        origin: 'MANUAL'
+      });
+    }
+
+    function needsBarrierParam(contractType) {
+      return ['DIGITDIFF', 'DIGITMATCH', 'DIGITOVER', 'DIGITUNDER'].includes(contractType);
+    }
+
+    function formatContractTitle(contractType, barrier) {
+      return (needsBarrierParam(contractType) && barrier !== undefined && barrier !== '-')
+        ? `${contractType} (${barrier})`
+        : contractType;
+    }
+
+    function executeOrder({ symbol, contractType, barrier, stake, duration }) {
+      const cleanStake = Math.max(0.35, Number(stake) || 1);
+
+      if (appState.isAuthorized && appState.ws && appState.ws.readyState === WebSocket.OPEN) {
+        const params = {
+          amount: cleanStake,
+          basis: 'stake',
+          contract_type: contractType,
+          currency: appState.account.currency,
+          duration: Number(duration || 1),
+          duration_unit: 't',
+          symbol
+        };
+        if (needsBarrierParam(contractType) && barrier !== '-') params.barrier = String(barrier);
+        appState.ws.send(JSON.stringify({ buy: 1, price: cleanStake, parameters: params }));
+        return;
+      }
+
+      if (appState.account.balance < cleanStake) {
+        showToast('Insufficient Demo/Sim balance for order.');
+        return;
+      }
+
+      appState.account.balance = Number((appState.account.balance - cleanStake).toFixed(2));
+      syncAccountUI();
+
+      const symTicks = appState.ticks[symbol] || [];
+      const entryTick = symTicks.length > 0 ? symTicks[symTicks.length - 1] : { quote: 100, quoteStr: '100.00', digit: 0 };
+      const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 90 + 10)}`;
+
+      addLedgerEntry({
+        id: orderId,
+        time: nowTimeStr(),
+        market: symbol,
+        contract: formatContractTitle(contractType, barrier),
+        stake: cleanStake,
+        spots: `${entryTick.quoteStr} → ...`,
+        status: 'OPEN',
+        pnl: 0
+      });
+
+      setTimeout(() => {
+        const latestList = appState.ticks[symbol] || [];
+        const exitTick = latestList.length > 0 ? latestList[latestList.length - 1] : entryTick;
+        const barNum = Number(barrier);
+        let won = false, payoutFactor = 1.92;
+
+        switch (contractType) {
+          case 'DIGITDIFF': won = exitTick.digit !== barNum; payoutFactor = 1.092; break;
+          case 'DIGITMATCH': won = exitTick.digit === barNum; payoutFactor = 8.8; break;
+          case 'DIGITOVER': won = exitTick.digit > barNum; payoutFactor = 1.35; break;
+          case 'DIGITUNDER': won = exitTick.digit < barNum; payoutFactor = 1.35; break;
+          case 'DIGITEVEN': won = exitTick.digit % 2 === 0; payoutFactor = 1.92; break;
+          case 'DIGITODD': won = exitTick.digit % 2 !== 0; payoutFactor = 1.92; break;
+          case 'CALL': won = exitTick.quote > entryTick.quote; payoutFactor = 1.90; break;
+          case 'PUT': won = exitTick.quote < entryTick.quote; payoutFactor = 1.90; break;
+          default: won = Math.random() > 0.48; payoutFactor = 1.90;
+        }
+
+        const grossReturn = won ? Number((cleanStake * payoutFactor).toFixed(2)) : 0;
+        const netPnl = Number((grossReturn - cleanStake).toFixed(2));
+        appState.account.balance = Number((appState.account.balance + grossReturn).toFixed(2));
+        syncAccountUI();
+        settleLedgerEntry(orderId, `${entryTick.quoteStr} → ${exitTick.quoteStr}`, won ? 'WON' : 'LOST', netPnl);
+        onContractSettled(netPnl);
+      }, Math.max(700, Number(duration || 1) * 1050));
+    }
+
+    function onContractSettled(netPnl) {
+      appState.sessionNetPnl = Number((appState.sessionNetPnl + netPnl).toFixed(2));
+      playCue(netPnl >= 0 ? 780 : 320, 0.04, 0.018);
+
+      if (appState.bots.martingale) {
+        const maxSteps = Math.max(1, Number(document.getElementById('martMaxSteps').value) || 4);
+        appState.martingaleStep = netPnl >= 0 ? 0 : Math.min(maxSteps, appState.martingaleStep + 1);
+        updateMartingaleUI();
+      }
+
+      renderPnlBoards();
+      if (appState.view === 'workspace') {
+        document.getElementById('wsSessionPnl').textContent = `${appState.sessionNetPnl >= 0 ? '+' : ''}${appState.sessionNetPnl.toFixed(2)} ${appState.account.currency}`;
+      }
+    }
+
+    function switchExecTab(tabName) {
+      ['bots', 'custom', 'bulk', 'copy'].forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        const btn = document.getElementById(`execTab${cap}`);
+        const panel = document.getElementById(`execPanel${cap}`);
+        if (t === tabName) {
+          btn.className = 'py-1.5 rounded bg-surfaceElev text-bone font-medium transition';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'py-1.5 rounded text-muted hover:text-bone transition';
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    function toggleStrategyBot(botKey) {
+      appState.bots[botKey] = !appState.bots[botKey];
+      if (botKey === 'martingale' && appState.bots.martingale) appState.martingaleStep = 0;
+
+      const active = appState.bots[botKey];
+      const mapIds = {
+        skew: ['badgeBotSkew', 'btnBotSkew', 'Digit Skew & Streak Bot'],
+        martingale: ['badgeBotMartingale', 'btnBotMartingale', 'Martingale Guard Bot'],
+        momentum: ['badgeBotMomentum', 'btnBotMomentum', 'Path Momentum Scalper'],
+        custom: ['badgeBotCustom', 'btnBotCustom', 'Custom Rule Bot']
+      };
+      const [badgeId, btnId, label] = mapIds[botKey];
+      const badge = document.getElementById(badgeId);
+      const btn = document.getElementById(btnId);
+      if (badge) {
+        badge.textContent = active ? 'RUNNING' : 'STOPPED';
+        badge.className = active
+          ? 'text-[10px] px-1.5 py-0.5 rounded border border-up/60 text-up'
+          : 'text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted';
+      }
+      if (btn) btn.textContent = active ? 'Stop' : (botKey === 'custom' ? 'Run Custom Rule Bot' : 'Start');
+      appendBotLog(`${active ? 'STARTED' : 'STOPPED'} ${label} on ${appState.activeSymbol}`);
+      updateMartingaleUI();
+      playCue(active ? 720 : 380, 0.04, 0.02);
+    }
+
+    function updateMartingaleUI() {
+      const base = Math.max(0.35, Number(document.getElementById('martBaseStake')?.value) || 1);
+      const mult = Math.max(1, Number(document.getElementById('martMultiplier')?.value) || 2);
+      const maxSteps = Math.max(1, Number(document.getElementById('martMaxSteps')?.value) || 4);
+      const nextStake = Number((base * Math.pow(mult, appState.martingaleStep)).toFixed(2));
+      const stepEl = document.getElementById('martingaleStepDisplay');
+      const maxEl = document.getElementById('martingaleMaxStepDisplay');
+      const nextEl = document.getElementById('martingaleNextStakeDisplay');
+      if (stepEl) stepEl.textContent = String(appState.martingaleStep);
+      if (maxEl) maxEl.textContent = String(maxSteps);
+      if (nextEl) nextEl.textContent = nextStake.toFixed(2);
+    }
+
+    function evaluateBotsOnTick(epoch) {
+      if (epoch === appState.lastBotTickEpoch) return;
+      if (!Object.values(appState.bots).some(Boolean)) return;
+      const tickList = appState.ticks[appState.activeSymbol] || [];
+      if (tickList.length < 10) return;
+      const stats = analyzeTickWindow(tickList.slice(-appState.rollingWindow));
+
+      if (appState.bots.skew) {
+        const streakN = Math.max(2, Number(document.getElementById('skewStreakN').value) || 4);
+        const stake = Math.max(0.35, Number(document.getElementById('skewStake').value) || 2);
+        const sl = Math.abs(Number(document.getElementById('skewStopLoss').value) || 25);
+        if (appState.sessionNetPnl <= -sl) {
+          toggleStrategyBot('skew');
+          appendBotLog(`[GUARD] Skew Bot stopped at -${sl}`);
+        } else if (stats.streakLen >= streakN) {
+          appState.lastBotTickEpoch = epoch;
+          const revContract = stats.streakParity === 'EVEN' ? 'DIGITODD' : 'DIGITEVEN';
+          appendBotLog(`[SKEW] ${stats.streakLen}x ${stats.streakParity} → ${revContract} ($${stake.toFixed(2)})`);
+          executeOrder({ symbol: appState.activeSymbol, contractType: revContract, barrier: '-', stake, duration: 1 });
+        }
+      }
+
+      if (appState.bots.martingale && appState.lastBotTickEpoch !== epoch) {
+        const base = Math.max(0.35, Number(document.getElementById('martBaseStake').value) || 1);
+        const mult = Math.max(1, Number(document.getElementById('martMultiplier').value) || 2.1);
+        const maxSteps = Math.max(1, Number(document.getElementById('martMaxSteps').value) || 4);
+        const cap = Math.abs(Number(document.getElementById('martGuardCap').value) || 20);
+        if (appState.sessionNetPnl >= cap || appState.sessionNetPnl <= -cap) {
+          toggleStrategyBot('martingale');
+          appendBotLog(`[GUARD] Martingale stopped at ±${cap} cap`);
+        } else if (appState.martingaleStep < maxSteps) {
+          appState.lastBotTickEpoch = epoch;
+          const stepStake = Number((base * Math.pow(mult, appState.martingaleStep)).toFixed(2));
+          appendBotLog(`[MART ${appState.martingaleStep + 1}/${maxSteps}] DIGITDIFF (${stats.hotDigit}) $${stepStake.toFixed(2)}`);
+          executeOrder({ symbol: appState.activeSymbol, contractType: 'DIGITDIFF', barrier: String(stats.hotDigit), stake: stepStake, duration: 1 });
+        } else {
+          toggleStrategyBot('martingale');
+          appendBotLog(`[GUARD] Max martingale steps (${maxSteps}) reached.`);
+        }
+      }
+
+      if (appState.bots.momentum && appState.lastBotTickEpoch !== epoch) {
+        const stake = Math.max(0.35, Number(document.getElementById('momStake').value) || 2);
+        const maxEnt = Number(document.getElementById('momMaxEntropy').value) || 3.25;
+        const tp = Math.abs(Number(document.getElementById('momTakeProfit').value) || 20);
+        if (appState.sessionNetPnl >= tp) {
+          toggleStrategyBot('momentum');
+          appendBotLog(`[TARGET] Momentum Scalper hit +${tp}`);
+        } else if (stats.entropyBits <= maxEnt && Math.abs(stats.autocorr) >= 0.08) {
+          appState.lastBotTickEpoch = epoch;
+          const dir = stats.autocorr >= 0 ? 'CALL' : 'PUT';
+          appendBotLog(`[MOM] entropy ${stats.entropyBits.toFixed(2)}b → ${dir}`);
+          executeOrder({ symbol: appState.activeSymbol, contractType: dir, barrier: '-', stake, duration: 1 });
+        }
+      }
+
+      if (appState.bots.custom && appState.lastBotTickEpoch !== epoch) {
+        const trigger = document.getElementById('customRuleTrigger').value;
+        const baseStake = Math.max(0.35, Number(document.getElementById('customRuleStake').value) || 2);
+        const cap = Math.abs(Number(document.getElementById('customRuleCap').value) || 25);
+        if (Math.abs(appState.sessionNetPnl) >= cap) {
+          toggleStrategyBot('custom');
+          appendBotLog(`[CUSTOM] Stopped at ±${cap} cap.`);
+        } else if (trigger === 'EVEN_STREAK_3' && stats.streakParity === 'EVEN' && stats.streakLen >= 3) {
+          appState.lastBotTickEpoch = epoch;
+          executeOrder({ symbol: appState.activeSymbol, contractType: 'DIGITODD', barrier: '-', stake: baseStake, duration: 1 });
+          appendBotLog(`[CUSTOM] Even streak ${stats.streakLen} → DIGITODD`);
+        } else if (trigger === 'ODD_STREAK_3' && stats.streakParity === 'ODD' && stats.streakLen >= 3) {
+          appState.lastBotTickEpoch = epoch;
+          executeOrder({ symbol: appState.activeSymbol, contractType: 'DIGITEVEN', barrier: '-', stake: baseStake, duration: 1 });
+          appendBotLog(`[CUSTOM] Odd streak ${stats.streakLen} → DIGITEVEN`);
+        } else if (trigger === 'COLD_DIGIT_DIFF') {
+          appState.lastBotTickEpoch = epoch;
+          executeOrder({ symbol: appState.activeSymbol, contractType: 'DIGITDIFF', barrier: String(stats.coldDigit), stake: baseStake, duration: 1 });
+          appendBotLog(`[CUSTOM] Cold digit ${stats.coldDigit} → DIGITDIFF`);
+        } else if (trigger === 'LOW_ENTROPY_CALL' && stats.entropyBits < 3.12) {
+          appState.lastBotTickEpoch = epoch;
+          executeOrder({ symbol: appState.activeSymbol, contractType: 'CALL', barrier: '-', stake: baseStake, duration: 1 });
+          appendBotLog(`[CUSTOM] Entropy ${stats.entropyBits.toFixed(2)}b < 3.12 → CALL`);
+        }
+      }
+    }
+
+    function appendBotLog(line) {
+      const logBox = document.getElementById('botRunLog');
+      if (!logBox) return;
+      const entry = document.createElement('div');
+      entry.textContent = `[${nowTimeStr()}] ${line}`;
+      logBox.prepend(entry);
+      while (logBox.children.length > 60) logBox.removeChild(logBox.lastChild);
+    }
+
+    function clearBotLogs() {
+      const logBox = document.getElementById('botRunLog');
+      if (logBox) logBox.innerHTML = `<div>[${nowTimeStr()}] Log cleared.</div>`;
+    }
+
+    function runBulkBurst(count) {
+      const labelEl = document.getElementById('bulkProgressLabel');
+      const barEl = document.getElementById('bulkProgressBar');
+      let sent = 0;
+      labelEl.textContent = `0 / ${count}`;
+      barEl.style.width = '0%';
+
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          sent++;
+          labelEl.textContent = `${sent} / ${count}`;
+          barEl.style.width = `${Math.round((sent / count) * 100)}%`;
+          executeOrder({
+            symbol: appState.activeSymbol,
+            contractType: appState.proposal.contract_type,
+            barrier: appState.proposal.barrier,
+            stake: appState.proposal.stake,
+            duration: appState.proposal.duration
+          });
+          appState.mirrorRules.filter(r => r.active).forEach(rule => {
+            executeOrder({
+              symbol: appState.activeSymbol,
+              contractType: appState.proposal.contract_type,
+              barrier: appState.proposal.barrier,
+              stake: Math.max(0.35, Number((appState.proposal.stake * rule.scale).toFixed(2))),
+              duration: appState.proposal.duration
+            });
+          });
+        }, i * 180);
+      }
+    }
+
+    function renderMirrorRules() {
+      const container = document.getElementById('mirrorRulesList');
+      if (!container) return;
+      container.innerHTML = appState.mirrorRules.map(rule => `
+        <div class="flex items-center justify-between rounded border border-hairline bg-surface px-3 py-2">
+          <div>
+            <div class="text-bone">${escapeHtml(rule.label)}</div>
+            <div class="text-[10px] text-muted">Stake multiplier: ${rule.scale}×</div>
+          </div>
+          <button type="button" onclick="toggleMirrorRule('${rule.id}')"
+            class="px-2.5 py-1 rounded border text-[10px] uppercase ${rule.active ? 'border-up/60 text-up' : 'border-hairline text-muted'}">
+            ${rule.active ? 'ACTIVE' : 'PAUSED'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function addMirrorRule() {
+      const inp = document.getElementById('copyTargetInput');
+      const scaleInp = document.getElementById('copyScaleInput');
+      const label = (inp.value || '').trim();
+      if (!label) { showToast('Enter a mirror target label first.'); return; }
+      appState.mirrorRules.push({
+        id: `MR-${appState.mirrorRules.length + 1}`,
+        label,
+        scale: Math.max(0.1, Math.min(5, Number(scaleInp.value) || 0.5)),
+        active: true
+      });
+      inp.value = '';
+      renderMirrorRules();
+      showToast(`Added mirror rule: ${label}`);
+    }
+
+    function toggleMirrorRule(id) {
+      const rule = appState.mirrorRules.find(r => r.id === id);
+      if (!rule) return;
+      rule.active = !rule.active;
+      renderMirrorRules();
+    }
+
+    function addLedgerEntry(entry) {
+      appState.ledger.unshift(entry);
+      renderLedgerTable();
+    }
+
+    function settleLedgerEntry(id, spots, status, pnl) {
+      const item = appState.ledger.find(r => r.id === id);
+      if (!item) return;
+      item.spots = spots;
+      item.status = status;
+      item.pnl = pnl;
+      renderLedgerTable();
+    }
+
+    function renderLedgerTable() {
+      const tbody = document.getElementById('ledgerBody');
+      const badge = document.getElementById('ledgerCountBadge');
+      if (badge) badge.textContent = String(appState.ledger.length);
+      if (!tbody) return;
+
+      if (appState.ledger.length === 0) {
+        tbody.innerHTML = `<tr id="ledgerEmptyRow"><td colspan="7" class="py-8 px-4 text-center text-muted">No trades logged yet. Authorize a signal candidate, trigger a bulk burst, or start a bot.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = appState.ledger.slice(0, 120).map(row => {
+        const isSettled = row.status !== 'OPEN';
+        const pnlCls = !isSettled ? 'text-muted' : (row.pnl >= 0 ? 'text-up font-medium' : 'text-down font-medium');
+        const statusCls = !isSettled ? 'text-bone' : (row.status === 'WON' ? 'text-up' : 'text-down');
+        const pnlText = !isSettled ? '--' : `${row.pnl >= 0 ? '+' : ''}${row.pnl.toFixed(2)}`;
+        return `
+          <tr class="hover:bg-surfaceElev/50 transition">
+            <td class="py-2.5 px-4 text-muted">${escapeHtml(row.time)}</td>
+            <td class="py-2.5 px-4 text-bone font-medium">${escapeHtml(row.market)}</td>
+            <td class="py-2.5 px-4 text-bone">${escapeHtml(row.contract)}</td>
+            <td class="py-2.5 px-4 text-muted">${row.stake.toFixed(2)}</td>
+            <td class="py-2.5 px-4 text-muted">${escapeHtml(row.spots)}</td>
+            <td class="py-2.5 px-4 ${statusCls}">${escapeHtml(row.status)}</td>
+            <td class="py-2.5 px-4 text-right ${pnlCls}">${pnlText}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function clearExecutionLedger() {
+      appState.ledger = [];
+      renderLedgerTable();
+      showToast('Execution ledger cleared.');
+    }
+
+    function exportLedgerCsv() {
+      if (appState.ledger.length === 0) { showToast('No ledger rows to export.'); return; }
+      const lines = ['Timestamp,Market,Contract,Stake,Entry/Exit,Status,NetPnL'];
+      appState.ledger.forEach(r => {
+        lines.push([`"${r.time}"`, `"${r.market}"`, `"${r.contract}"`, r.stake.toFixed(2), `"${r.spots}"`, `"${r.status}"`, r.pnl.toFixed(2)].join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mktrades-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported execution ledger CSV.');
+    }
+
+    function buildTickerTape() {
+      const track = document.getElementById('tickerTrack');
+      let html = '';
+      for (let pass = 0; pass < 2; pass++) {
+        MARKETS.forEach(m => {
+          html += `
+            <button type="button" onclick="selectMarketSymbol('${m.code}'); switchView('workspace');"
+              data-ticker-code="${m.code}"
+              class="shrink-0 text-left px-3.5 py-1.5 rounded border border-hairline bg-ink hover:border-bone/40 transition flex items-center gap-3.5 min-w-[270px]">
+              <div>
+                <div class="flex items-center gap-2 font-mono text-xs">
+                  <span class="font-semibold text-bone">${m.code}</span>
+                  <span class="text-[10px] text-muted">${m.tag}</span>
+                </div>
+                <div class="flex items-baseline gap-2 font-mono mt-0.5">
+                  <span class="t-price text-xs sm:text-sm font-medium text-bone">----.--</span>
+                  <span class="t-delta text-[11px] text-muted">0.00</span>
+                  <span class="t-hl text-[10px] text-muted hidden sm:inline">H:-- L:--</span>
+                </div>
+              </div>
+              <div class="ml-auto text-right font-mono text-[10px] leading-tight">
+                <div class="t-streak text-muted">0 streak</div>
+                <div class="t-note text-bone/80">scan: ent</div>
+              </div>
+            </button>
+          `;
+        });
+      }
+      track.innerHTML = html;
+    }
+
+    function updateTickerSymbol(code) {
+      const list = appState.ticks[code] || [];
+      if (list.length === 0) return;
+      const latest = list[list.length - 1];
+      const bounds = appState.sessionBounds[code];
+      const stats = analyzeTickWindow(list.slice(-50));
+
+      document.querySelectorAll(`[data-ticker-code="${code}"]`).forEach(card => {
+        card.querySelector('.t-price').textContent = latest.quoteStr;
+        const deltaEl = card.querySelector('.t-delta');
+        if (latest.delta > 0) {
+          deltaEl.textContent = `+${latest.delta.toFixed(2)}`;
+          deltaEl.className = 't-delta text-[11px] text-up';
+        } else if (latest.delta < 0) {
+          deltaEl.textContent = latest.delta.toFixed(2);
+          deltaEl.className = 't-delta text-[11px] text-down';
+        } else {
+          deltaEl.textContent = '0.00';
+          deltaEl.className = 't-delta text-[11px] text-muted';
+        }
+        const hlEl = card.querySelector('.t-hl');
+        if (hlEl && bounds.high !== null) hlEl.textContent = `H:${bounds.high} L:${bounds.low}`;
+        card.querySelector('.t-streak').textContent = `${stats.streakLen} ${stats.streakParity.toLowerCase()}`;
+        card.querySelector('.t-note').textContent = stats.normalizedEntropy < 0.92 ? 'path: mem↑' : 'scan: ent↑';
+        card.classList.toggle('border-bone/60', code === appState.activeSymbol);
+      });
+    }
+
+    function renderPnlBoards() {
+      const rows = [
+        { rank: '#01', handle: 'M•••84', mode: 'REAL', pnl: 2140.50 },
+        { rank: '#02', handle: 'K•••19', mode: 'DEMO', pnl: 1485.20 },
+        { rank: '#03', handle: 'N•••73', mode: 'REAL', pnl: 912.80 },
+        {
+          rank: 'YOU',
+          handle: appState.isAuthorized ? appState.account.loginid : 'OP•••00',
+          mode: appState.accountMode,
+          pnl: appState.sessionNetPnl,
+          self: true
+        }
+      ];
+      const ovBoard = document.getElementById('overviewPnlBoard');
+      if (ovBoard) {
+        ovBoard.innerHTML = rows.map(r => {
+          const sign = r.pnl >= 0 ? '+' : '';
+          const cls = r.pnl > 0 ? 'text-up font-medium' : (r.pnl < 0 ? 'text-down font-medium' : 'text-muted');
+          return `
+            <div class="flex items-center justify-between px-3 py-2 rounded border ${r.self ? 'border-bone/40 bg-ink' : 'border-hairline bg-ink/50'}">
+              <div class="flex items-center gap-2.5">
+                <span class="text-muted w-7">${r.rank}</span>
+                <span class="text-bone">${escapeHtml(r.handle)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded border border-hairline text-muted">${r.mode}</span>
+              </div>
+              <span class="${cls}">${sign}${r.pnl.toFixed(2)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderOverviewAnalysisPreview() {
+      const list = appState.ticks[appState.activeSymbol] || [];
+      if (list.length === 0) return;
+      const latest = list[list.length - 1];
+      const stats = analyzeTickWindow(list.slice(-50));
+
+      document.getElementById('previewSymbolLabel').textContent = appState.activeSymbol;
+      document.getElementById('previewSpotLabel').textContent = latest.quoteStr;
+      document.getElementById('previewLastDigit').textContent = String(latest.digit);
+      document.getElementById('previewEntropyVal').textContent = `${stats.entropyBits.toFixed(2)} b`;
+      document.getElementById('previewNormEntropy').textContent = `norm: ${stats.normalizedEntropy.toFixed(2)}`;
+      document.getElementById('previewParitySplit').textContent = `${stats.evenPct}% / ${stats.oddPct}%`;
+      document.getElementById('previewStreakText').textContent = `streak: ${stats.streakLen} ${stats.streakParity.toLowerCase()}`;
+      document.getElementById('previewAutocorr').textContent = stats.autocorr.toFixed(2);
+      document.getElementById('previewHotCold').textContent = `${stats.hotDigit} / ${stats.coldDigit}`;
+
+      const badge = document.getElementById('previewSignalBadge');
+      const locked = stats.streakLen >= 4 || stats.percents[stats.hotDigit] >= 15.5;
+      badge.textContent = locked ? 'scan://marketsignal_lock' : 'scan://observing';
+      badge.className = locked
+        ? 'px-3 py-1.5 rounded border border-up/60 bg-ink font-mono text-xs text-up signal-lock-pulse'
+        : 'px-3 py-1.5 rounded border border-hairline bg-ink font-mono text-xs text-muted';
+
+      document.getElementById('previewDigitBars').innerHTML = stats.percents.map((pct, d) => {
+        const h = Math.max(12, Math.min(100, Math.round(pct * 4.2)));
+        const barColor = d === stats.hotDigit ? 'bg-up' : (d === stats.coldDigit ? 'bg-down' : 'bg-bone/70');
+        return `
+          <div class="flex flex-col items-center gap-1 font-mono text-[10px]">
+            <span class="text-muted">${pct.toFixed(0)}%</span>
+            <div class="w-full h-24 rounded bg-ink border border-hairline flex items-end p-0.5">
+              <div class="w-full rounded-sm ${barColor} transition-all duration-200" style="height:${h}%"></div>
+            </div>
+            <span class="text-bone font-medium">${d}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderWorkspace() {
+      const list = appState.ticks[appState.activeSymbol] || [];
+      const windowTicks = list.slice(-appState.rollingWindow);
+      const bounds = appState.sessionBounds[appState.activeSymbol];
+
+      document.getElementById('wsSymbolSelect').value = appState.activeSymbol;
+      document.getElementById('wsWindowSelect').value = String(appState.rollingWindow);
+      document.getElementById('wsSampleCount').textContent = String(windowTicks.length);
+      document.getElementById('wsSelectedDigitLabel').textContent = String(appState.selectedTargetDigit);
+      document.getElementById('chartZoomLabel').textContent = `${appState.chartZoomTicks}t`;
+
+      document.getElementById('quickSymbolPills').innerHTML = MARKETS.map(m => {
+        const active = m.code === appState.activeSymbol;
+        return `<button type="button" onclick="selectMarketSymbol('${m.code}')" class="px-2 py-1 rounded border ${active ? 'border-bone bg-bone text-ink font-medium' : 'border-hairline bg-ink text-muted hover:text-bone'} transition">${m.code}</button>`;
+      }).join('');
+
+      if (windowTicks.length > 0) {
+        const latest = windowTicks[windowTicks.length - 1];
+        document.getElementById('wsSpotPrice').textContent = latest.quoteStr;
+        const deltaEl = document.getElementById('wsSpotDelta');
+        if (latest.delta > 0) { deltaEl.textContent = `+${latest.delta}`; deltaEl.className = 'text-xs text-up'; }
+        else if (latest.delta < 0) { deltaEl.textContent = `${latest.delta}`; deltaEl.className = 'text-xs text-down'; }
+        else { deltaEl.textContent = '0'; deltaEl.className = 'text-xs text-muted'; }
+      }
+
+      if (bounds.high !== null && bounds.low !== null) {
+        document.getElementById('wsHighLow').textContent = `${bounds.high} / ${bounds.low}`;
+      }
+
+      const stats = analyzeTickWindow(windowTicks);
+      const latestDigit = windowTicks.length > 0 ? windowTicks[windowTicks.length - 1].digit : -1;
+
+      document.getElementById('digitTheaterGrid').innerHTML = stats.percents.map((pct, d) => {
+        const isSelected = d === appState.selectedTargetDigit;
+        const isHot = d === stats.hotDigit;
+        const isCold = d === stats.coldDigit;
+        const isLast = d === latestDigit;
+        const tag = isHot ? 'HOT' : (isCold ? 'COLD' : '');
+        const tagCls = isHot ? 'text-up' : 'text-down';
+        return `
+          <button type="button" onclick="selectTargetDigit(${d})"
+            class="text-left rounded border ${isSelected ? 'border-bone bg-surfaceElev' : 'border-hairline bg-ink hover:border-hairlineSoft'} p-3 transition font-mono">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-sm font-semibold text-bone ${isLast ? 'underline underline-offset-4' : ''}">${d}</span>
+              <span class="text-[10px] ${tagCls}">${tag}</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-1.5">
+              <span class="text-xs text-bone">${pct.toFixed(1)}%</span>
+              <span class="text-[10px] text-muted">${stats.counts[d]}x</span>
+            </div>
+            <div class="w-full h-1 rounded-full bg-surface overflow-hidden mt-2">
+              <div class="h-full ${isHot ? 'bg-up' : (isCold ? 'bg-down' : 'bg-bone/75')} transition-all duration-200" style="width:${Math.min(100, pct * 4)}%"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('wsEvenPct').textContent = `${stats.evenPct.toFixed(1)}%`;
+      document.getElementById('wsOddPct').textContent = `${stats.oddPct.toFixed(1)}%`;
+      document.getElementById('wsEvenCount').textContent = String(stats.evenCount);
+      document.getElementById('wsOddCount').textContent = String(stats.oddCount);
+      document.getElementById('wsEvenBar').style.width = `${stats.evenPct}%`;
+      document.getElementById('wsOddBar').style.width = `${stats.oddPct}%`;
+      document.getElementById('wsStreakReadout').textContent = `STREAK: ${stats.streakLen} (${stats.streakParity})`;
+      document.getElementById('wsReversionBias').textContent = stats.streakLen >= 3
+        ? `REVERSION → ${stats.streakParity === 'EVEN' ? 'ODD' : 'EVEN'}`
+        : 'REVERSION: NEUTRAL';
+      document.getElementById('wsEntropyReadout').textContent = `${stats.entropyBits.toFixed(3)} b (${stats.normalizedEntropy.toFixed(2)})`;
+      document.getElementById('wsAutocorrReadout').textContent = stats.autocorr.toFixed(3);
+      document.getElementById('wsHotColdReadout').textContent = `HOT ${stats.hotDigit} · COLD ${stats.coldDigit}`;
+
+      document.getElementById('recentDigitsStrip').innerHTML = list.slice(-12).map(t =>
+        `<span class="px-1.5 py-0.5 rounded border border-hairline bg-ink text-bone">${t.digit}</span>`
+      ).join('');
+
+      const prop = computeProposal(windowTicks, stats);
+      appState.proposal = prop;
+
+      document.getElementById('propContractType').textContent = prop.contract_type;
+      document.getElementById('propMarketCode').textContent = appState.activeSymbol;
+      document.getElementById('propBarrier').textContent = prop.barrier;
+      document.getElementById('propStake').textContent = `${Number(prop.stake).toFixed(2)} ${appState.account.currency}`;
+      document.getElementById('propDuration').textContent = `${prop.duration} tick${prop.duration > 1 ? 's' : ''}`;
+      document.getElementById('propPayout').textContent = `~${(Number(prop.stake) * 1.90).toFixed(2)} ${appState.account.currency}`;
+      document.getElementById('propRationale').textContent = prop.rationale;
+
+      const confBadge = document.getElementById('proposalConfBadge');
+      const isLock = prop.confidence >= 72;
+      confBadge.textContent = `CONF ${prop.confidence}%`;
+      confBadge.className = isLock
+        ? 'px-2.5 py-1 rounded border border-up/60 bg-ink font-mono text-xs text-up'
+        : 'px-2.5 py-1 rounded border border-hairline bg-ink font-mono text-xs text-muted';
+
+      const lockBadge = document.getElementById('wsSignalLockBadge');
+      const lockText = document.getElementById('wsSignalLockText');
+      lockBadge.classList.toggle('signal-lock-pulse', isLock);
+      lockText.textContent = `scan://marketsignal_lock (${prop.confidence}%)`;
+      lockText.className = isLock ? 'text-up mt-0.5 font-medium' : 'text-bone mt-0.5';
+
+      renderTickChart();
+    }
+
+    function selectMarketSymbol(code) {
+      appState.activeSymbol = code;
+      appState.proposal.overridden = false;
+      MARKETS.forEach(m => updateTickerSymbol(m.code));
+      if (appState.view === 'workspace') renderWorkspace();
+      else renderOverviewAnalysisPreview();
+      playCue(650, 0.02, 0.012);
+    }
+
+    function selectTargetDigit(d) {
+      appState.selectedTargetDigit = d;
+      if (appState.proposal.overridden || appState.proposal.contract_type === 'DIGITDIFF' || appState.proposal.contract_type === 'DIGITMATCH') {
+        appState.proposal.barrier = String(d);
+      }
+      renderWorkspace();
+      playCue(520 + d * 25, 0.02, 0.012);
+    }
+
+    function changeRollingWindow(win) {
+      appState.rollingWindow = win;
+      renderWorkspace();
+    }
+
+    function adjustChartZoom(deltaTicks) {
+      appState.chartZoomTicks = Math.max(20, Math.min(200, appState.chartZoomTicks + deltaTicks));
+      renderTickChart();
+    }
+
+    function renderTickChart() {
+      const canvas = document.getElementById('mainTickCanvas');
+      if (!canvas) return;
+      const slice = (appState.ticks[appState.activeSymbol] || []).slice(-appState.chartZoomTicks);
+      if (slice.length < 2) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const padLeft = 14, padRight = 56, padTop = 16, padBottom = 22;
+      const plotW = Math.max(10, rect.width - padLeft - padRight);
+      const plotH = Math.max(10, rect.height - padTop - padBottom);
+      const showSma = document.getElementById('showSmaToggle')?.checked ?? true;
+      const showDigits = document.getElementById('showDigitDotsToggle')?.checked ?? true;
+
+      const smaVals = slice.map((_, idx) => {
+        const sub = slice.slice(Math.max(0, idx - 9), idx + 1);
+        return sub.reduce((acc, item) => acc + item.quote, 0) / sub.length;
+      });
+
+      let minVal = Infinity, maxVal = -Infinity;
+      slice.forEach((t, i) => {
+        if (t.quote < minVal) minVal = t.quote;
+        if (t.quote > maxVal) maxVal = t.quote;
+        if (showSma && smaVals[i] < minVal) minVal = smaVals[i];
+        if (showSma && smaVals[i] > maxVal) maxVal = smaVals[i];
+      });
+      const span = maxVal - minVal || 1;
+      const toX = (i) => padLeft + (i / (slice.length - 1)) * plotW;
+      const toY = (v) => padTop + plotH - ((v - minVal) / span) * plotH;
+
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let g = 0; g <= 3; g++) {
+        const ratio = g / 3;
+        const y = padTop + ratio * plotH;
+        ctx.strokeStyle = '#1E222B';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(padLeft + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = '#8E95A5';
+        ctx.fillText((maxVal - ratio * span).toFixed(2), padLeft + plotW + 6, y);
+      }
+
+      if (showSma) {
+        ctx.strokeStyle = '#8E95A5';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        smaVals.forEach((val, idx) => {
+          const x = toX(idx), y = toY(val);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#EAE6DF';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      slice.forEach((t, idx) => {
+        const x = toX(idx), y = toY(t.quote);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      slice.forEach((t, idx) => {
+        const x = toX(idx), y = toY(t.quote);
+        const isLast = idx === slice.length - 1;
+        ctx.beginPath();
+        ctx.arc(x, y, isLast ? 4 : 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = t.delta > 0 ? '#16A34A' : (t.delta < 0 ? '#DC2626' : '#EAE6DF');
+        ctx.fill();
+
+        if (showDigits && (slice.length <= 70 || idx % 2 === 0 || isLast)) {
+          ctx.fillStyle = isLast ? '#EAE6DF' : '#8E95A5';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(t.digit), x, y - 9);
+        }
+      });
+
+      ctx.restore();
+    }
+
+    function openAuthModal() {
+      document.getElementById('modalAppIdInput').value = appState.appId;
+      document.getElementById('modalApiTokenInput').value = appState.apiToken;
+      document.getElementById('modalStatusLine').classList.add('hidden');
+      const modal = document.getElementById('derivAuthModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById('derivAuthModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function startDerivOAuthFlow() {
+      const appId = (document.getElementById('modalAppIdInput').value || '1089').trim();
+      appState.appId = appId;
+      localStorage.setItem('mktrades_app_id', appId);
+      const redirectUri = encodeURIComponent(window.location.href.split('#')[0]);
+      window.location.href = `https://oauth.deriv.com/oauth2/authorize?app_id=${encodeURIComponent(appId)}&redirect_uri=${redirectUri}`;
+    }
+
+    function submitDerivConnection() {
+      const appId = (document.getElementById('modalAppIdInput').value || '1089').trim();
+      const token = (document.getElementById('modalApiTokenInput').value || '').trim();
+      const statusEl = document.getElementById('modalStatusLine');
+      appState.appId = appId;
+      appState.apiToken = token;
+      localStorage.setItem('mktrades_app_id', appId);
+
+      if (token) {
+        sessionStorage.setItem('mktrades_deriv_token', token);
+        statusEl.textContent = 'Connecting and authorizing token with Deriv WebSocket...';
+        statusEl.className = 'rounded border border-hairline bg-ink p-2.5 text-[11px] text-bone';
+      } else {
+        sessionStorage.removeItem('mktrades_deriv_token');
+        appState.isAuthorized = false;
+        appState.account = { loginid: 'VRTC-SIM', currency: 'USD', balance: 10000.00 };
+        syncAccountUI();
+        closeAuthModal();
+        showToast(`Connected App ID ${appId} in Demo Simulation mode.`);
+      }
+      connectDerivEngine();
+    }
+
+    function clearDerivSession() {
+      appState.apiToken = '';
+      appState.isAuthorized = false;
+      sessionStorage.removeItem('mktrades_deriv_token');
+      appState.account = { loginid: 'VRTC-SIM', currency: 'USD', balance: 10000.00 };
+      syncAccountUI();
+      closeAuthModal();
+      showToast('Switched back to Demo Simulation.');
+    }
+
+    function toggleDemoRealMode() {
+      if (appState.isAuthorized) {
+        showToast(`Active account: ${appState.account.loginid} (${appState.accountMode}).`);
+        return;
+      }
+      appState.accountMode = appState.accountMode === 'DEMO' ? 'REAL' : 'DEMO';
+      appState.account.loginid = appState.accountMode === 'REAL' ? 'CR-SIM' : 'VRTC-SIM';
+      syncAccountUI();
+      showToast(`Account badge set to ${appState.accountMode}.`);
+    }
+
+    function syncAccountUI() {
+      const modeBtn = document.getElementById('demoRealToggleBtn');
+      const idEl = document.getElementById('headerLoginId');
+      const balEl = document.getElementById('headerBalance');
+      if (modeBtn) modeBtn.textContent = appState.accountMode;
+      if (idEl) idEl.textContent = appState.account.loginid;
+      if (balEl) balEl.textContent = `${appState.account.balance.toFixed(2)} ${appState.account.currency}`;
+      renderPnlBoards();
+    }
+
+    function parseOAuthCallbackHash() {
+      const hash = window.location.hash || '';
+      if (!hash.includes('token1=')) return;
+      const token1 = new URLSearchParams(hash.replace(/^#/, '')).get('token1');
+      if (token1) {
+        appState.apiToken = token1;
+        sessionStorage.setItem('mktrades_deriv_token', token1);
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        showToast('OAuth token received from Deriv. Authorizing...');
+      }
+    }
+
+    function nowTimeStr() { return new Date().toTimeString().split(' ')[0]; }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('resize', () => {
+      if (appState.view === 'workspace') renderTickChart();
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      parseOAuthCallbackHash();
+      buildTickerTape();
+      syncAccountUI();
+      renderMirrorRules();
+      renderLedgerTable();
+      updateMartingaleUI();
+      connectDerivEngine();
+      renderOverviewAnalysisPreview();
+    });
+  </script>
+</body>
+</html>
